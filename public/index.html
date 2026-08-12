@@ -612,9 +612,9 @@
   <div id="callNotificationPopup" class="call-notification-popup">
     <div class="call-notification-content">
       <div class="call-notification-icon">🔔</div>
-      <div class="call-notification-title">新しい呼び出しです!</div>
+      <div class="call-notification-title" id="callNotificationTitle">新しい呼び出しです!</div>
       <div class="call-notification-location" id="callNotificationLocation">テーブル1</div>
-      <div class="call-notification-message">お客様がお呼びです</div>
+      <div class="call-notification-message" id="callNotificationMessage">お客様がお呼びです</div>
       <button class="call-notification-button" onclick="closeCallNotification()">確認</button>
     </div>
   </div>
@@ -637,6 +637,11 @@
     let qrCodes = [];
     let calls = [];
     let eventSource = null;
+
+    // 未対応呼び出しごとの再アラート管理（30秒後に一度だけ通知）
+　　const RE_ALERT_DELAY_MS = 30 * 1000;
+　　const reAlertTimers = new Map();
+　　const reAlertedCallIds = new Set();
 
     // タブ切り替え
     function switchTab(event, tab) {
@@ -802,12 +807,82 @@
     }
 
        // 呼び出し通知ポップアップを表示
-    function showCallNotificationPopup(locationName) {
-      const popup = document.getElementById('callNotificationPopup');
-      const locationElement = document.getElementById('callNotificationLocation');
-      locationElement.textContent = locationName || '場所未指定';
-      popup.classList.add('active');
+    function showCallNotificationPopup(
+  locationName,
+  title = '新しい呼び出しです!',
+  message = 'お客様がお呼びです'
+) {
+  const popup = document.getElementById('callNotificationPopup');
+  const titleElement = document.getElementById('callNotificationTitle');
+  const locationElement = document.getElementById('callNotificationLocation');
+  const messageElement = document.getElementById('callNotificationMessage');
+  titleElement.textContent = title;
+  locationElement.textContent = locationName || '場所未指定';
+  messageElement.textContent = message;
+  popup.classList.add('active');
+}
+
+function syncReAlertTimers() {
+  const pendingCalls = calls.filter(call => call.status === 'pending');
+  const pendingIds = new Set(pendingCalls.map(call => String(call.id)));
+
+  reAlertTimers.forEach((timerId, callId) => {
+    if (!pendingIds.has(callId)) {
+      clearTimeout(timerId);
+      reAlertTimers.delete(callId);
     }
+  });
+
+  reAlertedCallIds.forEach(callId => {
+    if (!pendingIds.has(callId)) {
+      reAlertedCallIds.delete(callId);
+    }
+  });
+
+  pendingCalls.forEach(call => {
+    const callId = String(call.id);
+    if (reAlertTimers.has(callId) || reAlertedCallIds.has(callId)) return;
+
+    const createdAt = new Date(call.created_at).getTime();
+    const elapsedMs = Number.isNaN(createdAt) ? 0 : Date.now() - createdAt;
+    const delayMs = Math.max(0, RE_ALERT_DELAY_MS - elapsedMs);
+    const timerId = setTimeout(() => triggerReAlert(call.id), delayMs);
+    reAlertTimers.set(callId, timerId);
+  });
+}
+
+async function triggerReAlert(callId) {
+  const timerKey = String(callId);
+  reAlertTimers.delete(timerKey);
+
+  try {
+    const response = await fetch(API_URL + '/calls');
+    const latestCalls = await response.json();
+    calls = latestCalls;
+    const pendingCall = calls.find(call =>
+      String(call.id) === timerKey && call.status === 'pending'
+    );
+
+    if (!pendingCall) {
+      syncReAlertTimers();
+      return;
+    }
+
+    reAlertedCallIds.add(timerKey);
+    const locationName = pendingCall.location_name || '場所未指定';
+    playNotificationSound();
+    showCallNotificationPopup(
+      locationName,
+      '未対応の呼び出しです!',
+      '30秒間、対応済みにされていません'
+    );
+    showNotification('🔔 未対応の呼び出し', locationName + ' が未対応のままです');
+    updatePendingBadge();
+    syncReAlertTimers();
+  } catch (error) {
+    console.error('Error checking call for re-alert:', error);
+  }
+}
 
     // 呼び出し通知ポップアップを閉じる
     function closeCallNotification() {
@@ -871,6 +946,7 @@ function startRealtimeUpdates() {
       try {
         const response = await fetch(API_URL + '/calls');
         calls = await response.json();
+        syncReAlertTimers();
         
         const pendingCalls = calls.filter(c => c.status === 'pending');
         const callList = document.getElementById('callList');
