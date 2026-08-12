@@ -471,9 +471,50 @@
       color: white;
       border-color: #ef4444;
     }
-    .status-button:hover {
+        .status-button:hover {
       transform: translateY(-2px);
       box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .notification-targets-description {
+      margin: -5px 0 12px;
+      font-size: 12px;
+      color: #666;
+      line-height: 1.5;
+    }
+    .notification-target-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .notification-target-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 12px;
+      background: #f8fafc;
+      border: 1px solid #dbe3f0;
+      border-radius: 8px;
+      color: #334155;
+      font-size: 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .notification-target-option:has(input:checked) {
+      background: #eef2ff;
+      border-color: #667eea;
+      color: #4f46e5;
+      font-weight: 600;
+    }
+    .notification-target-option input {
+      width: 16px;
+      height: 16px;
+      accent-color: #667eea;
+    }
+    .notification-target-summary {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #667eea;
+      font-weight: 600;
     }
 </style>
 </head>
@@ -507,8 +548,14 @@
           <button class="status-button available active" id="vintageAvailable" onclick="setVintageStatus('available')">✓ 対応可</button>
           <button class="status-button unavailable" id="vintageUnavailable" onclick="setVintageStatus('unavailable')">✗ 対応不可</button>
         </div>
+       </div>
+      <div class="staff-status-section">
+        <h3>🔔 この端末の通知対象</h3>
+        <p class="notification-targets-description">選択した部門の新規呼び出しと30秒後の再アラートだけを、この端末で通知します。</p>
+        <div id="notificationDepartmentOptions" class="notification-target-options"></div>
+        <p id="notificationDepartmentSummary" class="notification-target-summary"></p>
       </div>
-  <div class="card">
+ 　　 <div class="card">
         <h2 style="margin-bottom: 20px;">呼び出し一覧（対応待ち）</h2>
         <div id="callList" class="call-list">
           <p style="text-align: center; color: #999; padding: 40px 20px;">呼び出しはまだありません</p>
@@ -637,11 +684,112 @@
     let qrCodes = [];
     let calls = [];
     let eventSource = null;
+const NOTIFICATION_TARGETS_STORAGE_KEY = 'staffCallNotificationDepartments';
+const DEPARTMENT_LABELS = {
+  treasure: '🏪 トレジャー',
+  vintage: '👕 古着',
+  none: '未設定'
+};
+let knownDepartments = ['treasure', 'vintage'];
+let notificationDepartments = new Set(['all']);
 
     // 未対応呼び出しごとの再アラート管理（30秒後に一度だけ通知）
 　　const RE_ALERT_DELAY_MS = 30 * 1000;
 　　const reAlertTimers = new Map();
 　　const reAlertedCallIds = new Set();
+
+function loadSavedNotificationDepartments() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NOTIFICATION_TARGETS_STORAGE_KEY));
+    if (Array.isArray(saved)) {
+      notificationDepartments = new Set(saved);
+    }
+  } catch (error) {
+    console.warn('通知対象の設定を読み込めませんでした:', error);
+  }
+}
+
+function getDepartmentLabel(department) {
+  return DEPARTMENT_LABELS[department] || `部門: ${department}`;
+}
+
+function saveNotificationDepartments() {
+  localStorage.setItem(
+    NOTIFICATION_TARGETS_STORAGE_KEY,
+    JSON.stringify([...notificationDepartments])
+  );
+}
+
+function shouldNotifyCall(call) {
+  const department = call.department || 'none';
+  return notificationDepartments.has('all') || notificationDepartments.has(department);
+}
+
+function renderNotificationTargetSettings() {
+  const container = document.getElementById('notificationDepartmentOptions');
+  const summary = document.getElementById('notificationDepartmentSummary');
+  if (!container || !summary) return;
+
+  container.innerHTML = '';
+  const options = [
+    { value: 'all', label: '全部門' },
+    ...knownDepartments.map(department => ({
+      value: department,
+      label: getDepartmentLabel(department)
+    }))
+  ];
+
+  options.forEach(option => {
+    const label = document.createElement('label');
+    label.className = 'notification-target-option';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = option.value;
+    checkbox.checked = notificationDepartments.has(option.value);
+    checkbox.addEventListener('change', () => {
+      if (option.value === 'all') {
+        notificationDepartments = checkbox.checked ? new Set(['all']) : new Set();
+      } else {
+        notificationDepartments.delete('all');
+        if (checkbox.checked) {
+          notificationDepartments.add(option.value);
+        } else {
+          notificationDepartments.delete(option.value);
+        }
+      }
+      saveNotificationDepartments();
+      renderNotificationTargetSettings();
+    });
+    label.appendChild(checkbox);
+    label.appendChild(document.createTextNode(option.label));
+    container.appendChild(label);
+  });
+
+  if (notificationDepartments.has('all')) {
+    summary.textContent = '現在：全部門の通知を受信します';
+  } else if (notificationDepartments.size === 0) {
+    summary.textContent = '現在：この端末では通知を受信しません';
+  } else {
+    summary.textContent = `現在：${[...notificationDepartments].map(getDepartmentLabel).join('、')} の通知を受信します`;
+  }
+}
+
+async function initializeNotificationTargetSettings() {
+  loadSavedNotificationDepartments();
+  try {
+    const response = await fetch(API_URL + '/qr-codes');
+    if (response.ok) {
+      const codes = await response.json();
+      const departmentsFromCodes = codes
+        .map(code => code.department || 'none')
+        .filter((department, index, departments) => departments.indexOf(department) === index);
+      knownDepartments = [...new Set([...knownDepartments, ...departmentsFromCodes])];
+    }
+  } catch (error) {
+    console.warn('部門一覧を取得できませんでした。既定の部門を表示します:', error);
+  }
+  renderNotificationTargetSettings();
+}
 
     // タブ切り替え
     function switchTab(event, tab) {
@@ -869,7 +1017,11 @@ async function triggerReAlert(callId) {
     }
 
     reAlertedCallIds.add(timerKey);
-    const locationName = pendingCall.location_name || '場所未指定';
+if (!shouldNotifyCall(pendingCall)) {
+  syncReAlertTimers();
+  return;
+}
+const locationName = pendingCall.location_name || '場所未指定';
     playNotificationSound();
     showCallNotificationPopup(
       locationName,
@@ -903,7 +1055,11 @@ function startRealtimeUpdates() {
           if (data.type === 'new-call') {
             // 新しい呼び出しがある場合
             loadCalls();
-            playNotificationSound();
+if (!shouldNotifyCall(data.call)) {
+  updatePendingBadge();
+  return;
+}
+playNotificationSound();
             showCallNotificationPopup(data.call.location_name || '場所未指定');
             showNotification('🔔 新しい呼び出し', data.call.location_name || '場所未指定');
             updatePendingBadge();
@@ -1407,7 +1563,8 @@ function playCompleteSound() {
         // 通常アクセス時：ログイン後にのみ呼び出し一覧を更新するため、
         // startRealtimeUpdates は常に開始（通知受信のため）
         startRealtimeUpdates();
-        loadStaffStatus();
+loadStaffStatus();
+initializeNotificationTargetSettings();
       }
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission();
