@@ -157,7 +157,8 @@ app.post('/api/calls', async (req: Request, res: Response) => {
       id: callId,
       qr_code_id: qrCodeId,
       location_name: finalLocation,
-      status: 'pending',
+　　　department: qrCode.department || 'none',
+　　　status: 'pending',
       request: finalRequest,
       created_at: formatDateToJST(new Date()),
     };
