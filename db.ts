@@ -212,17 +212,19 @@ export async function addStaffCall(id: string, qrCodeId: string, locationName: s
 export async function getStaffCalls() {
   return new Promise<any[]>((resolve, reject) => {
     db.all(
-            `SELECT 
-        id, 
-        qr_code_id, 
-        location_name, 
-        status,
-        request,
-        datetime(created_at, '+9 hours') as created_at,
-        datetime(resolved_at, '+9 hours') as resolved_at
-      FROM staff_calls 
-      ORDER BY created_at DESC 
-      LIMIT 50`,
+       `SELECT 
+  staff_calls.id, 
+  staff_calls.qr_code_id, 
+  staff_calls.location_name, 
+  staff_calls.status,
+  staff_calls.request,
+  COALESCE(qr_codes.department, 'none') as department,
+  datetime(staff_calls.created_at, '+9 hours') as created_at,
+  datetime(staff_calls.resolved_at, '+9 hours') as resolved_at
+FROM staff_calls
+LEFT JOIN qr_codes ON staff_calls.qr_code_id = qr_codes.id
+ORDER BY staff_calls.created_at DESC 
+LIMIT 50`,
       (err, rows) => {
         if (err) reject(err);
         else resolve(rows || []);
