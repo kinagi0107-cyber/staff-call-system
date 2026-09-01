@@ -59,6 +59,7 @@ const HARDCODED_QR_CODES = [
   { id: 'db1c37d8-8d73-4177-a642-c1c9e4ab7f7b', name: 'レディース', department: 'vintage' },
   { id: '6493aea2-a28b-4e02-8298-c1192f1ae48b', name: 'スニーカー', department: 'vintage' },
   { id: 'c777e32f-214c-4c62-a46e-8dcdd3300358', name: 'クレナ2 J', department: 'treasure' },
+  { id: '6f45eb1b-ee79-4821-bc1e-8d87ae47f6da', name: 'ラグジュアリー', department: 'vintage' },
 ];
 
 // Promisify database methods
