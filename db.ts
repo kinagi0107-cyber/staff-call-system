@@ -5,8 +5,8 @@ const db = new sqlite3.Database('./staff_calls.db');
 
 // Hardcoded QR codes that should always be available
 const HARDCODED_QR_CODES = [
-  { id: '4c9db894-dfd0-4423-99d7-4fbedef4ee39', name: 'UFO7 A', department: 'treasure' },
-  { id: '5a28e9c5-717d-451a-9050-69e10ebc7c7f', name: 'UFO7 B', department: 'treasure' },
+  { id: '4c9db894-dfd0-4423-99d7-4fbedef4ee39', name: 'DUO A', department: 'treasure' },
+  { id: '5a28e9c5-717d-451a-9050-69e10ebc7c7f', name: 'DUO B', department: 'treasure' },
   { id: 'f36aeb0f-1be4-4ead-a703-02ad74f219a6', name: 'UFO8 A', department: 'treasure' },
   { id: 'b7ba383e-24a9-4b1b-9bc6-cfe410179692', name: 'UFO8 B', department: 'treasure' },
   { id: '7ef7d081-ae90-4393-be0d-d0817c0dc5e9', name: 'UFO8 C', department: 'treasure' },
@@ -60,6 +60,9 @@ const HARDCODED_QR_CODES = [
   { id: '6493aea2-a28b-4e02-8298-c1192f1ae48b', name: 'スニーカー', department: 'vintage' },
   { id: 'c777e32f-214c-4c62-a46e-8dcdd3300358', name: 'クレナ2 J', department: 'treasure' },
   { id: '6f45eb1b-ee79-4821-bc1e-8d87ae47f6da', name: 'ラグジュアリー', department: 'vintage' },
+  { id: '9591dc9f-badb-47a6-8ed0-57114f807b1a', name: '等賞交換', department: 'treasure' },
+  { id: '38e9ad21-0368-4c6c-aaf5-dd81958ec90b', name: 'UFO9 C', department: 'treasure' },
+  { id: '83ff5b75-50e5-4de2-b3df-a6a7425c90a6', name: 'UFO9 D', department: 'treasure' },
 ];
 
 // Promisify database methods
